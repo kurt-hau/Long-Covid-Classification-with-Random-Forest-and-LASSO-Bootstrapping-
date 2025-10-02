@@ -1,0 +1,660 @@
+---
+title: "LC 20 Bootstraps"
+output: html_document
+date: "2025-03-04"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## Loading and Learning about Data
+
+Here, I'll load the data and change the working directory. I'll learn about the dimentions of data and extract column names. I'll also summarize the dataset.
+
+### 1. Libraries
+
+```{r libraries}
+library(ggplot2)
+library(readxl)
+library(dplyr)
+library(caret)
+library(mlbench)
+library(randomForest)
+library(ROSE)
+library(class)
+library(ISLR)
+library(plotly)
+library(MatchIt)
+library(pROC)
+library(broom)
+library(officer)
+library(openxlsx)
+library(neuralnet)
+library(car)
+library(nnet)
+library(glmnet)
+library(pdp)
+library(MLmetrics)
+library(randomForest)
+```
+
+### 1a. For personal Laptop
+
+```{r data}
+
+  #setting the working directory
+  setwd('/Users/kurtis/Desktop/Motorola Research/Data Sets + Current Code/LASSO ')
+  
+  # Load the dataset
+  data <- read_excel("Controls+LC_Merged_6.7.2024.xlsx")
+  View(data)
+  
+  dim(data)
+  
+  colnames(data)
+  
+  #Get counts for recovered and non-recovered
+  long_covid_counts_data <- data %>%
+    group_by(Long_Covid) %>%
+    summarize(Count = n())
+  
+  # Print the counts
+  print(long_covid_counts_data)
+  
+  
+```
+
+### 1b. For Lab Desktop
+
+```{r}
+
+  #setting the working directory
+  setwd("C:/Users/KHAUSMA1/Desktop/Motorola")
+  
+  # Load the dataset
+  data <- read_excel("Controls+LC_Merged_6.7.2024.xlsx")
+  View(data)
+  
+  dim(data)
+  
+  colnames(data)
+  
+  #Get counts for recovered and non-recovered
+  long_covid_counts_data <- data %>%
+    group_by(Long_Covid) %>%
+    summarize(Count = n())
+  
+  # Print the counts
+  print(long_covid_counts_data)
+```
+
+### 2. Extracting useful columns
+
+```{r}
+
+# Define the patterns of column names you want to extract
+
+patterns <- c("fatigue13f", "fatigue13s", "heavy14f", "heavy14s", "minimum17f", "minimum17s", "unrefreshed19f", "unrefreshed19s", "jointpain26f", "jointpain26s", "chestpain28f", "chestpain28s", "headaches31f", "headaches31s", "remember36f", "remember36s", "difficulty37f", "difficulty37s", "shortness49f", "shortness49s", "dizz50f", "dizz50s", "irregular51f", "irregular51s", "sorethroat62f", "sorethroat62s", "fever64f", "fever64s", "cough68_f", "cough68s", "smelltaste69f", "smelltaste69s", "nosecongestion72f", "nosecongestion72s", "hairloss73_f", "hairloss73_s", "nerveprob_f", "nerveprob_s", "color76_f", "color76_s", "vision77_f", "vision77_s", "hearing78_f", "hearing78_s", "gastro79_f", "gastro79_s", "weight80_f", "weight80_s", "bladder81_f", "bladder81_s", "sex82_f", "sex82_s", "muscleaches83_f", "muscleaches83_s", "ear84_f", "ear84_s", "dryeyes85_f", "dryeyes85_s", "rash86_f", "rash86_s", "pins87_f", "pins87_s", "soretongue88_f", "soretongue88_s", "dryskin89_f", "dryskin89_s", "bp90_f", "bp90_s", "gyne91_f", "gyne91_s", "record_id","demo_dob2",  "age_consent", "demo_gender", "demo_race2___1", "demo_race2___2", "demo_race2___3", "demo_race2___4", "demo_race2___5", "demo_latino2", "demo_marital2", "Long_Covid")
+
+# Check which column names in 'patterns' exist in 'data'
+valid_columns <- patterns %in% colnames(data)
+invalid_columns <- patterns[!valid_columns]
+
+# Print invalid columns, if any
+if(length(invalid_columns) > 0) {
+  print(paste("The following columns are not found in the data:", paste(invalid_columns, collapse = ", ")))
+}
+
+# Filter patterns to keep only the valid column names
+valid_patterns <- patterns[valid_columns]
+
+# Subset the dataset 'data' to include only the valid selected columns
+data1 <- data[, valid_patterns, drop = FALSE]
+
+# View the structure of the new dataset 'data1'
+str(data1)
+#View(data1)
+dim(data1)
+```
+
+### 3. Counting missing values
+
+```{r missing values row count}
+
+# Add an index column to the dataframe
+data1 <- data1 %>%
+  mutate(Row_Index = row_number())
+
+# Count missing values row-wise and add to the dataframe
+data1 <- data1 %>%
+  mutate(Missing_Values = rowSums(is.na(data1)))
+
+# Sort the dataframe by missing values in descending order
+sorted_data1 <- data1 %>%
+  arrange(desc(Missing_Values))
+
+# Get the top 50 rows with the maximum missing values
+top_50_rows <- sorted_data1 %>%
+  slice_head(n = 50)
+
+# Print the top 50 rows
+print(top_50_rows %>% select(Row_Index, Missing_Values))
+
+```
+
+### 4. Histogram of missing values
+
+```{r}
+
+# a histogram of top 50 rows with missing values
+histogram <- ggplot(top_50_rows, aes(x = Missing_Values)) +
+  geom_histogram(binwidth = 1, fill = "skyblue", color = "black", bins = 50) +
+  labs(title = "Histogram of Missing Values Counts",
+       x = "Number of Missing Values",
+       y = "Frequency")
+
+# Print the histogram
+print(histogram)
+
+long_covid_labels <- c('0' = "Got COVID and Recovered(0)", '1' = "Got COVID and not Recovered(1)")
+
+# Create a histogram of missing values for each group with labeled facets
+histogram2 <- ggplot(top_50_rows, aes(x = Missing_Values)) +
+  geom_histogram(binwidth = 1, fill = "skyblue", color = "black") +
+  facet_wrap(~ Long_Covid, labeller = as_labeller(long_covid_labels)) +
+  labs(title = "Histogram of Missing Values Counts by Long Covid Status",
+       x = "Number of Missing Values",
+       y = "Frequency")
+
+# Print the histogram
+print(histogram2)
+```
+
+### 5. Deleting missing values and filtering the data set (deleting those with missing values \>35)
+
+```{r deleting rows with max missing values}
+
+# Get the row indices where missing values count > 35
+rows_to_delete <- which(data1$Missing_Values > 35)
+
+# Delete rows from the original data frame based on row indices
+data1 <- data1[-rows_to_delete, ]
+
+# Print the filtered data frame
+print(data1)
+
+dim(data1)
+
+long_covid_counts_data1 <- data1 %>%
+  group_by(Long_Covid) %>%
+  summarize(Count = n())
+
+# Print the counts
+print(long_covid_counts_data1)
+
+```
+
+### 6. Imputing missing values for all the columns
+
+```{r imputation of missing values}
+
+colnames(data1)[29] <- "cough68f"
+
+handle_missing_values <- function(df) {
+  # Get the column names
+  col_names <- names(df)
+  
+  for (i in seq_along(col_names)) {
+    col <- col_names[i]
+    # Check if the column ends with 'f' or 's'
+    if (grepl("[fs]$", col)) {
+      # Check if the column has missing values
+      if (any(is.na(df[[col]]))) {
+        # If the column ends with 'f'
+        if (grepl("f$", col)) {
+          # Identify the paired 's' column
+          paired_col <- sub("f$", "s", col)
+          
+          if (paired_col %in% col_names) {
+            # If 'f' column has missing values, fill both 'f' and 's' columns with the mode of 'f' column
+            missing_indices_f <- which(is.na(df[[col]]))
+            missing_indices_s <- which(is.na(df[[paired_col]]))
+            
+            if (length(missing_indices_f) > 0) {
+              mode_val <- as.numeric(names(sort(table(df[[col]]), decreasing = TRUE))[1])  # Convert mode to numeric
+              df[missing_indices_f, col] <- mode_val
+              df[missing_indices_f, paired_col] <- mode_val
+            } else if (length(missing_indices_s) > 0) {
+              mode_val <- as.numeric(names(sort(table(df[[col]]), decreasing = TRUE))[1])  # Convert mode to numeric
+              df[missing_indices_s, paired_col] <- mode_val
+            }
+          }
+        }
+        
+        # If the column ends with 's'
+        if (grepl("s$", col)) {
+          # Identify the paired 'f' column
+          paired_col <- sub("s$", "f", col)
+          
+          if (paired_col %in% col_names) {
+            # If 'f' column has value 0, set 's' column to 0 as well
+            zero_indices <- which(df[[paired_col]] == 0)
+            if (length(zero_indices) > 0) {
+              df[zero_indices, col] <- 0
+            }
+          }
+        }
+      }
+    }
+  }
+  
+  return(df)
+}
+
+
+
+# Handle missing values in merged dataset
+data2 <- handle_missing_values(data1)
+
+
+# Calculate the number of missing values in each column
+missing_values_data2 <- colSums(is.na(data2))
+
+# Print the number of missing values for each column
+print(missing_values_data2)
+
+# Function to calculate the mode
+get_mode <- function(v) {
+  uniqv <- unique(v[!is.na(v)]) # Remove NA values
+  uniqv[which.max(tabulate(match(v, uniqv)))]
+}
+
+# Calculate the mode of the unrefreshed19s column
+mode_value <- get_mode(data2$unrefreshed19s)
+
+# Replace NA values in unrefreshed19s column with the mode value
+data2 <- data2 %>%
+  mutate(unrefreshed19s = ifelse(is.na(unrefreshed19s), mode_value, unrefreshed19s))
+
+dim(data2)
+
+long_covid_counts_data2 <- data2 %>%
+  group_by(Long_Covid) %>%
+  summarize(Count = n())
+
+# Print the counts
+print(long_covid_counts_data2)
+#View(data2)
+dim(data2)
+```
+
+### 7. Imputing 0 for occurrences of 5's in symptoms
+
+```{r}
+
+# Identify columns ending with 'f' or 's'
+cols_to_impute <- grep("(f|s)$", names(data2), value = TRUE)
+
+# Impute occurrences of 5 with 0 in the identified columns
+data2[cols_to_impute] <- lapply(data2[cols_to_impute], function(x) ifelse(x == 5, 0, x))
+
+# Print the updated data1
+print(data2)
+```
+
+### 8. Comparing total lost values from 0 and 1 after handling missing values
+
+```{r}
+
+# Set up the data for plotting
+plot_data <- rbind(
+  data.frame(Data = "Original Data", long_covid_counts_data),
+  data.frame(Data = "Data2", long_covid_counts_data2)
+)
+
+ggplot(plot_data, aes(x = as.factor(Long_Covid), y = Count, fill = Data)) +
+  geom_bar(stat = "identity", position = "dodge") +
+  geom_text(aes(label = Count), position = position_dodge(width = 0.9), vjust = -0.5) +  # Add labels on top of bars
+  labs(title = "Counts of Long Covid in Original Data and Data2",
+       x = "Long Covid",
+       y = "Count") +
+  theme_minimal() +
+  theme(legend.position = "top")
+```
+
+### 
+
+# Transform to Binary
+
+-   Using "data2" as the data set to be working with now
+
+## 1. Omitting Severity
+
+```{r Omitting severity}
+#Remove all columns that deal with severity
+    # Remove columns whose names end with 's'
+frequencyDF <- data2[, !(grepl("s$", names(data2)))]
+#View(frequencyDF)
+
+#View the column names for visual inspection to confirm results
+names(frequencyDF)
+
+#Get ride of descriptive columns (ID, Demographics, etc.)
+  # Identify column indices to remove
+descriptCols <- which(names(frequencyDF) %in% c("record_id",  "demo_dob2", "age_consent", "demo_gender", "demo_race2___1", "demo_race2___2",  "demo_race2___3", "demo_race2___4",    "demo_race2___5",  "demo_latino2",   "demo_marital2", "Row_Index"))
+
+# Remove identified columns
+frequencyDF <- frequencyDF[, -descriptCols, drop = FALSE]
+
+#Make "Long Covid" first column
+# Reorder columns to make "Long Covid" the first column
+frequencyDF <- frequencyDF[, c("Long_Covid", setdiff(names(frequencyDF), "Long_Covid"))]
+
+
+
+
+```
+
+## 2. Converting to Binary
+
+-   Shall I use same imputation rules as Ishita prior to converting? -- Yes
+
+Code for saving the dataset:
+
+write.csv(binaryDF, "/Users/kurtis/Desktop/Motorola Research/Data Sets/binaryDF.csv", row.names = FALSE)
+
+```{r}
+#Changing values to Binary (1= Any frequency, 0= No Frequency)
+  # Identify the starting column index
+start_col <- which(names(frequencyDF) == "fatigue13f")
+
+if (!is.na(start_col)) {
+  # Create a new data frame with binary transformation for specified columns
+  binaryDF <- frequencyDF
+  
+  binaryDF[, start_col:ncol(binaryDF)] <- 
+    lapply(frequencyDF[, start_col:ncol(frequencyDF)], 
+                              function(x) {
+                              ifelse(x != 0, 1, 0)
+      #If x is anything other than 0, make it equal to 1
+  })
+}
+# View the modified new data frame
+View(binaryDF)
+
+
+```
+
+## 
+
+-   Should now have created training and testing data sets (80/20)
+
+-   DV is treated as a correctly labelled factor
+
+-   mtry set to 2,3,5,7 per Ishita
+
+-   Do I need train_control still if not doing any cross-validation?
+
+# LASSO Regression:
+
+## 1st 20 bootstrap LASSO: (Determine Feature Importance)
+
+-   20 different models
+    -   Take coefficient estimates for each predictors and average throughout all 20 models
+
+```{r}
+library(glmnet)
+library(caret)
+library(dplyr)
+library(ggplot2)
+
+set.seed(123456)
+
+# Load pre-processed dataset
+df <- read.csv("binaryDF.csv")
+
+# Define features and target variable
+X <- as.matrix(df[, !names(df) %in% "Long_Covid"])
+y <- as.factor(df$Long_Covid)
+y_numeric <- as.numeric(as.character(y))  # glmnet requires numeric outcome
+
+n_bootstraps <- 20
+n_features <- ncol(X)
+
+# Track accuracy and feature coefficients
+accuracy_results <- numeric(n_bootstraps)
+coef_matrix <- matrix(0, nrow = n_features, ncol = n_bootstraps)
+selection_matrix <- matrix(0, nrow = n_features, ncol = n_bootstraps)
+
+colnames(coef_matrix) <- paste0("Bootstrap_", 1:n_bootstraps)
+rownames(coef_matrix) <- colnames(X)
+rownames(selection_matrix) <- colnames(X)
+
+# Bootstrap loop
+for (i in 1:n_bootstraps) {
+  # Stratified bootstrap sample
+  boot_idx <- createResample(y, times = 1)[[1]]
+  X_boot <- X[boot_idx, ]
+  y_boot <- y_numeric[boot_idx]
+  
+  # LASSO with cross-validation (binomial family for classification)
+  cv_fit <- cv.glmnet(X_boot, y_boot, family = "binomial", alpha = 1, standardize = TRUE)
+  
+  # Coefficients at optimal lambda
+  best_lambda <- cv_fit$lambda.min
+  coef_fit <- coef(cv_fit, s = best_lambda)[-1]  # Remove intercept
+  
+  # Store coefficients and whether selected (non-zero)
+  coef_matrix[, i] <- as.vector(coef_fit)
+  selection_matrix[, i] <- as.integer(coef_fit != 0)
+  
+  # Predict on full dataset (X)
+  pred_probs <- predict(cv_fit, newx = X, s = best_lambda, type = "response")
+  y_pred <- ifelse(pred_probs > 0.5, 1, 0)
+  accuracy_results[i] <- mean(y_pred == y_numeric)
+}
+
+# Compute LASSO-based importance
+mean_coef <- rowMeans(abs(coef_matrix))
+selection_freq <- rowMeans(selection_matrix)
+lasso_importance <- mean_coef * selection_freq
+
+feature_importance_df <- data.frame(
+  Feature = colnames(X),
+  MeanCoef = mean_coef,
+  SelectionFreq = selection_freq,
+  Importance = lasso_importance
+)
+
+# Sort by importance
+feature_importance_df <- feature_importance_df %>%
+  arrange(desc(Importance))
+
+# Display results
+mean_accuracy <- mean(accuracy_results)
+cat("Mean Accuracy across", n_bootstraps, "bootstraps:", mean_accuracy, "\n")
+
+# Print feature importance fully
+library(knitr)
+cat("\n\n=== Top 15 LASSO Features ===\n")
+kable(head(feature_importance_df, 15), digits = 4, align = 'c')
+print(feature_importance_df)
+
+# Print only the list of features
+  # Subset only the Feature column and take top 15
+top_features_df <- data.frame(`LASSO_Importance` = head(feature_importance_df$Feature, 15))
+kable(top_features_df, align = 'c')
+
+# Plot top 20
+ggplot(feature_importance_df[1:20, ], aes(x = reorder(Feature, Importance), y = Importance)) +
+  geom_bar(stat = "identity", fill = "darkorange") +
+  coord_flip() +
+  theme_minimal() +
+  labs(title = "Top 20 LASSO Feature Importances",
+       x = "Feature",
+       y = "Importance (Mean |Coef| × Selection Frequency)") +
+  theme(axis.text.y = element_text(size = 10))
+
+#Selection frequency vs. Mean Coefficient
+ggplot(feature_importance_df, aes(x = SelectionFreq, y = MeanCoef, label = Feature)) +
+  geom_point(color = "steelblue", size = 2) +
+  geom_text(vjust = -0.5, size = 3) +
+  labs(title = "LASSO Feature Selection Frequency vs Coefficient Magnitude",
+       x = "Selection Frequency",
+       y = "Mean Absolute Coefficient") +
+  theme_minimal()
+
+###################################################################################
+
+
+
+
+```
+
+## 2nd 20 bootstrap LASSO: (final top X symptom model)
+
+-   Same bootstraps as used prior
+
+-   Incrementally add the predictors and plot Accuracy vs. \# of Features
+
+```{r}
+library(glmnet)
+library(caret)
+library(dplyr)
+library(ggplot2)
+
+set.seed(123456)
+
+# Define features and target variable
+X <- df[, !names(df) %in% "Long_Covid"]
+y <- as.factor(df$Long_Covid)
+y_numeric <- as.numeric(as.character(y))  # Convert to numeric (0/1)
+
+# Use ordered features from previous LASSO importance results
+ordered_features <- feature_importance_df$Feature
+n_features <- length(ordered_features)
+n_bootstraps <- 20
+
+# Initialize accuracy matrix
+accuracy_matrix <- matrix(0, nrow = n_features, ncol = n_bootstraps)
+
+#############################################################################################
+# RF Loop
+#############################################################################################
+# Loop over top k features (k = 1 to 35)
+for (k in 2:n_features) {
+  selected_features <- ordered_features[1:k]
+
+  for (i in 1:n_bootstraps) {
+    # Bootstrap sample
+    boot_idx <- createResample(y, times = 1)[[1]]
+    X_resampled <- as.matrix(X[boot_idx, selected_features, drop = FALSE])
+    y_resampled <- y_numeric[boot_idx]
+
+    X_full_subset <- as.matrix(X[, selected_features, drop = FALSE])
+    
+    # Safety check
+    if (is.null(X_resampled) || nrow(X_resampled) == 0 || ncol(X_resampled) == 0 || any(is.na(X_resampled))) next
+
+    # Fit LASSO with cross-validation (use lambda.min)
+    cv_fit <- cv.glmnet(X_resampled, y_resampled, family = "binomial", alpha = 1, standardize = TRUE)
+    best_lambda <- cv_fit$lambda.min
+
+    # Predict on full dataset using same k features
+    pred_probs <- predict(cv_fit, newx = X_full_subset, s = best_lambda, type = "response")
+    y_pred <- ifelse(pred_probs > 0.5, 1, 0)
+
+    # Store accuracy
+    accuracy_matrix[k, i] <- mean(y_pred == y_numeric)
+  }
+}
+
+#############################################################################################
+#Using Results to plot
+#############################################################################################
+
+# Convert to data frame
+accuracy_df <- as.data.frame(accuracy_matrix)
+colnames(accuracy_df) <- paste0("Bootstrap_", 1:n_bootstraps)
+accuracy_df$Num_Features <- 1:n_features
+accuracy_df$Mean_Accuracy <- rowMeans(accuracy_df[, 1:n_bootstraps], na.rm = TRUE)
+
+# Output results
+accuracy_output_df <- accuracy_df[, c("Num_Features", "Mean_Accuracy")]
+print(accuracy_output_df)
+
+# Plot accuracy vs. number of features
+ggplot(accuracy_df, aes(x = Num_Features, y = Mean_Accuracy)) +
+  geom_line(color = "darkorange") +
+  geom_point(color = "darkorange") +
+  labs(
+    title = "LASSO Accuracy vs. Number of Features",
+    x = "Number of Features",
+    y = "Mean Accuracy (0.8–1.0)"
+  ) +
+  ylim(0.8, 1.0) +
+  theme_minimal()
+
+```
+
+## Calculating Participant Scores + ROC Analysis
+
+-   Will call optimal number of features (k = 15) because that is just shy of 90% accuracy
+
+-   Sum from i=1 to k the feature_Importance_i \*occurrence_i
+
+```{r}
+library(pROC)
+library(ggplot2)
+library(dplyr)
+
+# Re-define features and target variable
+X <- df[, !names(df) %in% "Long_Covid"]
+y <- as.factor(df$Long_Covid)
+y_numeric <- as.numeric(as.character(y))  # For ROC calculation
+
+# Use top 15 features based on LASSO importance
+optimal_k <- 15
+
+top_k_features <- feature_importance_df %>%
+  arrange(desc(Importance)) %>%
+  head(optimal_k)
+
+# Extract feature names and their LASSO importance values
+selected_features <- top_k_features$Feature
+feature_importance <- top_k_features$Importance
+
+# Compute participant scores: LASSO importance × occurrence
+X_selected <- as.matrix(X[, selected_features])
+participant_scores <- as.vector(X_selected %*% feature_importance)
+
+# Generate ROC curve
+roc_curve <- roc(response = y_numeric, predictor = participant_scores)
+optimal_threshold <- coords(roc_curve, "best", ret = "threshold")
+auc_value <- auc(roc_curve)
+
+##############################################################################################
+# Create ROC data for plotting
+roc_df <- data.frame(
+  FPR = 1 - roc_curve$specificities,
+  TPR = roc_curve$sensitivities
+)
+
+# Stair-step ROC plot with threshold point
+ggplot(roc_df, aes(x = FPR, y = TPR)) +
+  geom_step(direction = "vh", color = "darkorange") +
+  geom_abline(intercept = 0, slope = 1,
+              linetype = "dashed", color = "gray") +
+  labs(
+    title = paste("LASSO - ROC Curve (AUC =", round(auc_value, 4), "), (k = 15)"),
+    x = "False Positive Rate (1 - Specificity)",
+    y = "True Positive Rate (Sensitivity)"
+  ) +
+  theme_minimal()
+
+# Print AUC and optimal threshold
+cat("AUC:", round(auc_value, 4), "\n")
+cat("Optimal Threshold:", round(as.numeric(optimal_threshold), 4), "\n")
+
+```
